@@ -140,9 +140,8 @@ tools/patch-profile.mjs  把包登记进 profile 的 dsh.profile.bundles
 **路由没有路径参数。** 客户端不能告诉宿主「读哪个文件」——路径在服务端算好。
 没有路径参数就没有 `../` 穿越面，也没有「把根目录传宽一点」这类问题。
 
-**复用宿主的浏览器信任层。** `webServer` 本身不做鉴权（官方文档原话：*No
-server-wide authentication or origin policy*），所以每个请求先问
-`ctx.get('connection').requestRejection(req)`：Host（回环 / 监听器绑定 IP /
+**复用宿主的浏览器信任层。** 每个请求先问 `ctx.get('connection')`
+（0.3.0+ 用 `admit(req)`，0.2.x 用 `requestRejection(req)`）：Host（回环 / 监听器绑定 IP /
 `trustedHosts`）、`Origin`、`sec-fetch-site` 与 DSH 的签名登录 cookie 都由
 `dsh-client-connection` 统一判定。跨站页面改不动你的备忘录，
 `dsh web --host <局域网IP>` 时也不会再被「socket 必须回环」误挡。

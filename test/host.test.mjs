@@ -29,6 +29,9 @@ let rejectWith = undefined;
 let hideConnection = false;
 /** 让 requestRejection 抛错，用来验异常也 fail closed。 */
 let throwFromConnection = false;
+/** 模拟 0.3.0+ 的 `connection.admit()` 形状；undefined 表示放行。 */
+let admitMode = false;
+let admitWith = undefined;
 
 const ctx = {
   logger: { warn() {} },
@@ -47,6 +50,14 @@ const ctx = {
       };
     }
     if (name === 'connection' && !hideConnection) {
+      if (admitMode) {
+        return {
+          admit() {
+            if (throwFromConnection) throw new Error('trust layer crashed');
+            return admitWith === undefined ? { peer: {} } : { rejection: admitWith };
+          },
+        };
+      }
       return {
         requestRejection() {
           if (throwFromConnection) throw new Error('trust layer crashed');
@@ -56,7 +67,10 @@ const ctx = {
     }
     return undefined;
   },
-  inject() {},
+  inject(deps, cb) {
+    // 0.3.0+ 的 admit 由声明了 connection.authentication 注入的子上下文提供
+    if (deps.includes('connection.authentication')) cb({ get: (n) => this.get(n), effect: (fn) => this.effect(fn) });
+  },
 };
 
 mod.apply(ctx);
@@ -158,6 +172,19 @@ res = await call({});
 assert.equal(res.status, 403, '信任层抛错也必须 fail closed');
 throwFromConnection = false;
 rejectWith = undefined;
+
+// 4a. 0.3.0+ 的 admit() 形状：{ rejection } 按状态码拒绝，{ peer } 放行。
+admitMode = true;
+admitWith = 401;
+res = await call({});
+assert.equal(res.status, 401, 'admit 返回 {rejection: 401} 时必须原样拒绝');
+admitWith = 403;
+res = await call({});
+assert.equal(res.status, 403, 'admit 返回 {rejection: 403} 时必须原样拒绝');
+admitWith = undefined;
+res = await call({});
+assert.equal(res.status, 200, 'admit 返回 {peer} 时必须放行');
+admitMode = false;
 
 // 4b. 方法 / 载荷校验。
 res = await call({ method: 'DELETE' });
